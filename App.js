@@ -2,10 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
+  Platform,
   Pressable,
   SafeAreaView,
-  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -13,7 +12,14 @@ import {
   View,
 } from "react-native";
 
-const API_URL = "http://192.168.1.178:5000";
+import DashboardScreen from "./screens/DashboardScreen";
+import ReportsScreen from "./screens/ReportsScreen";
+import IncomesScreen from "./screens/IncomesScreen";
+import ExpensesScreen from "./screens/ExpensesScreen";
+import CategoriesScreen from "./screens/CategoriesScreen";
+import SettingsScreen from "./screens/SettingsScreen";
+
+const API_URL = Platform.OS === 'android' ? 'http://10.0.2.2:5000' : 'http://192.168.0.107:5000';
 
 const DEFAULT_CATEGORIES = [
   "Ushqim",
@@ -37,7 +43,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [authMode, setAuthMode] = useState("login");
   const [authForm, setAuthForm] = useState({ name: "", email: "", password: "" });
-  const [activeTab, setActiveTab] = useState("raporte");
+  const [activeTab, setActiveTab] = useState("dashboard");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -195,10 +201,10 @@ export default function App() {
     };
     if (type === "income") {
       setIncomeForm(nextForm);
-      setActiveTab("teArdhura");
+      setActiveTab("incomes");
     } else {
       setExpenseForm(nextForm);
-      setActiveTab("shpenzime");
+      setActiveTab("expenses");
     }
   };
 
@@ -277,44 +283,21 @@ export default function App() {
       </View>
 
       <View style={styles.tabs}>
-        <Tab title="Raporte" id="raporte" activeTab={activeTab} setActiveTab={setActiveTab} />
-        <Tab title="Të ardhura" id="teArdhura" activeTab={activeTab} setActiveTab={setActiveTab} />
-        <Tab title="Shpenzime" id="shpenzime" activeTab={activeTab} setActiveTab={setActiveTab} />
+        <Tab title="Dashboard" id="dashboard" activeTab={activeTab} setActiveTab={setActiveTab} />
+        <Tab title="Raporte" id="reports" activeTab={activeTab} setActiveTab={setActiveTab} />
+        <Tab title="Të ardhura" id="incomes" activeTab={activeTab} setActiveTab={setActiveTab} />
+        <Tab title="Shpenzime" id="expenses" activeTab={activeTab} setActiveTab={setActiveTab} />
+        <Tab title="Kategoritë" id="categories" activeTab={activeTab} setActiveTab={setActiveTab} />
+        <Tab title="Cilësimet" id="settings" activeTab={activeTab} setActiveTab={setActiveTab} />
       </View>
 
       {message ? <Text style={styles.errorInline}>{message}</Text> : null}
       {loading && <ActivityIndicator style={styles.loader} color="#0f766e" />}
 
-      {activeTab === "raporte" && (
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={styles.summaryGrid}>
-            <SummaryCard label="Të ardhura" value={formatMoney(totals.incomeTotal)} color="#047857" />
-            <SummaryCard label="Shpenzime" value={formatMoney(totals.expenseTotal)} color="#b91c1c" />
-            <SummaryCard label="Bilanci" value={formatMoney(totals.balance)} color="#1d4ed8" />
-          </View>
-
-          <Text style={styles.sectionTitle}>Raport mujor</Text>
-          <View style={styles.reportBox}>
-            <Text style={styles.reportLine}>Muaji: {report?.month || "Aktual"}</Text>
-            <Text style={styles.reportLine}>Të ardhura: {formatMoney(report?.income_total || 0)}</Text>
-            <Text style={styles.reportLine}>Shpenzime: {formatMoney(report?.expense_total || 0)}</Text>
-            <Text style={styles.reportLine}>Bilanci: {formatMoney(report?.balance || 0)}</Text>
-          </View>
-
-          <Text style={styles.sectionTitle}>Grafik sipas kategorive</Text>
-          {(report?.by_category || []).length === 0 ? (
-            <Text style={styles.empty}>Nuk ka ende shpenzime për këtë muaj.</Text>
-          ) : (
-            report.by_category.map((item) => (
-              <CategoryBar key={item.category} item={item} max={report.max_category_total || 1} />
-            ))
-          )}
-        </ScrollView>
-      )}
-
-      {activeTab === "teArdhura" && (
-        <TransactionScreen
-          type="income"
+      {activeTab === "dashboard" && <DashboardScreen totals={totals} report={report} />}
+      {activeTab === "reports" && <ReportsScreen report={report} />}
+      {activeTab === "incomes" && (
+        <IncomesScreen
           form={incomeForm}
           setForm={setIncomeForm}
           items={incomes}
@@ -328,10 +311,8 @@ export default function App() {
           onDelete={(id) => deleteTransaction("income", id)}
         />
       )}
-
-      {activeTab === "shpenzime" && (
-        <TransactionScreen
-          type="expense"
+      {activeTab === "expenses" && (
+        <ExpensesScreen
           form={expenseForm}
           setForm={setExpenseForm}
           items={expenses}
@@ -346,111 +327,9 @@ export default function App() {
           onDelete={(id) => deleteTransaction("expense", id)}
         />
       )}
+      {activeTab === "categories" && <CategoriesScreen categories={categories} />}
+      {activeTab === "settings" && <SettingsScreen user={user} onLogout={logout} />}
     </SafeAreaView>
-  );
-}
-
-function TransactionScreen({
-  type,
-  form,
-  setForm,
-  items,
-  categories = [],
-  editing,
-  onSave,
-  onCancel,
-  onEdit,
-  onDelete,
-}) {
-  const isIncome = type === "income";
-  const isEditing = editing?.type === type;
-
-  return (
-    <FlatList
-      contentContainerStyle={styles.content}
-      data={items}
-      keyExtractor={(item) => String(item.id)}
-      ListHeaderComponent={
-        <View>
-          <Text style={styles.sectionTitle}>{isIncome ? "Menaxhimi i të ardhurave" : "Menaxhimi i shpenzimeve"}</Text>
-          <View style={styles.formBox}>
-            <TextInput
-              style={styles.input}
-              keyboardType="decimal-pad"
-              placeholder="Shuma"
-              value={form.amount}
-              onChangeText={(amount) => setForm((current) => ({ ...current, amount }))}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Përshkrimi"
-              value={form.description}
-              onChangeText={(description) => setForm((current) => ({ ...current, description }))}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Data (YYYY-MM-DD)"
-              value={form.date}
-              onChangeText={(date) => setForm((current) => ({ ...current, date }))}
-            />
-            {!isIncome && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryRow}>
-                {categories.map((category) => (
-                  <Pressable
-                    key={category}
-                    style={[styles.categoryChip, form.category === category && styles.categoryChipActive]}
-                    onPress={() => setForm((current) => ({ ...current, category }))}
-                  >
-                    <Text
-                      style={[
-                        styles.categoryChipText,
-                        form.category === category && styles.categoryChipTextActive,
-                      ]}
-                    >
-                      {category}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            )}
-            <View style={styles.actionRow}>
-              <Pressable style={styles.primaryButton} onPress={onSave}>
-                <Text style={styles.primaryText}>{isEditing ? "Ruaj ndryshimet" : "Shto"}</Text>
-              </Pressable>
-              {isEditing && (
-                <Pressable style={styles.secondaryButton} onPress={onCancel}>
-                  <Text style={styles.secondaryText}>Anulo</Text>
-                </Pressable>
-              )}
-            </View>
-          </View>
-          <Text style={styles.sectionTitle}>Lista</Text>
-        </View>
-      }
-      ListEmptyComponent={<Text style={styles.empty}>Nuk ka të dhëna ende.</Text>}
-      renderItem={({ item }) => (
-        <View style={styles.transactionItem}>
-          <View style={styles.transactionMain}>
-            <Text style={styles.transactionTitle}>{item.description || (isIncome ? "Të ardhura" : "Shpenzim")}</Text>
-            <Text style={styles.transactionMeta}>
-              {item.date}
-              {item.category ? ` • ${item.category}` : ""}
-            </Text>
-          </View>
-          <Text style={[styles.transactionAmount, isIncome ? styles.incomeText : styles.expenseText]}>
-            {formatMoney(item.amount)}
-          </Text>
-          <View style={styles.itemActions}>
-            <Pressable style={styles.smallButton} onPress={() => onEdit(item)}>
-              <Text style={styles.smallButtonText}>Edito</Text>
-            </Pressable>
-            <Pressable style={[styles.smallButton, styles.deleteButton]} onPress={() => onDelete(item.id)}>
-              <Text style={styles.deleteText}>Fshij</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-    />
   );
 }
 
